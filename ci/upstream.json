@@ -26,5 +26,21 @@
   {
     "repo": "Boese0601/MagicDance",
     "ref": "HEAD"
+  },
+  {
+    "repo": "huanngzh/MV-Adapter",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "IDEA-Research/DWPose",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "DepthAnything/Depth-Anything-V2",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "Stability-AI/generative-models",
+    "ref": "HEAD"
   }
 ]

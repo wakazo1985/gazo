@@ -1,4 +1,5 @@
 """Read-only upstream audit. Hash Git blobs, not Windows-normalized checkout files."""
+import ast
 import hashlib
 import json
 import pathlib
@@ -33,6 +34,7 @@ for item in entries:
             folder = reports / item["repo"].replace("/", "__")
             folder.mkdir(exist_ok=True)
             manifest, evidence, submodules = [], [], []
+            python_inventory = []
             tree = git("ls-tree", "-r", "-z", commit, cwd=path)
             with subprocess.Popen(["git", "cat-file", "--batch"], cwd=path, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
                 for entry in tree.split(b"\0"):
@@ -54,6 +56,17 @@ for item in entries:
                     if len(data) != size or proc.stdout.read(1) != b"\n":
                         raise RuntimeError("Incomplete blob: " + rel)
                     manifest.append({"path": rel, "mode": mode, "git_blob": oid, "sha256": hashlib.sha256(data).hexdigest(), "bytes": size})
+                    if rel.endswith(".py") and mode != "120000":
+                        row = {"path": rel}
+                        try:
+                            module = ast.parse(data, filename=rel)
+                            row["imports"] = sorted({n.module or "" for n in ast.walk(module) if isinstance(n, ast.ImportFrom)} | {alias.name for n in ast.walk(module) if isinstance(n, ast.Import) for alias in n.names})
+                            row["definitions"] = [{"name": n.name, "line": n.lineno, "kind": type(n).__name__} for n in ast.walk(module) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+                            row["calls"] = sorted({n.func.id if isinstance(n.func, ast.Name) else n.func.attr for n in ast.walk(module) if isinstance(n, ast.Call) and isinstance(n.func, (ast.Name, ast.Attribute))})
+                            row["status"] = "parsed"
+                        except (SyntaxError, ValueError, UnicodeError) as exc:
+                            row.update(status="parse_error", error=str(exc))
+                        python_inventory.append(row)
                     basename = rel.rsplit("/", 1)[-1].lower()
                     if "/" not in rel and (basename.startswith(("readme", "license", "copying", "requirements", "environment")) or basename in ("pyproject.toml", "setup.py", ".gitmodules")):
                         (folder / rel).write_bytes(data)
@@ -62,6 +75,9 @@ for item in entries:
                 if proc.wait(timeout=30):
                     raise RuntimeError("git cat-file failed")
             (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            (folder / "python-inventory.json").write_text(json.dumps(python_inventory, indent=2), encoding="utf-8")
+            result["python_files"] = len(python_inventory)
+            result["python_parse_errors"] = sum(row["status"] != "parsed" for row in python_inventory)
             result.update(tracked_files_hashed=len(manifest), evidence_files=evidence, submodules=submodules, hash_basis="original_git_blob", status="collected")
     except Exception as exc:
         result["error"] = str(exc)

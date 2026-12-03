@@ -54,5 +54,13 @@
   {
     "repo": "akashsengupta1997/HuManiFlow",
     "ref": "HEAD"
+  },
+  {
+    "repo": "thu-ml/CRM",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "huanngzh/Parts2Whole",
+    "ref": "HEAD"
   }
 ]

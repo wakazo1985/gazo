@@ -1,4 +1,4 @@
-"""Evidence collection only. Never execute downloaded upstream code."""
+"""Read-only upstream audit. Hash Git blobs, not Windows-normalized checkout files."""
 import hashlib
 import json
 import pathlib
@@ -10,41 +10,64 @@ reports = root / "reports"
 reports.mkdir(exist_ok=True)
 entries = json.loads((root / "ci/upstream.json").read_text(encoding="utf-8"))
 results = []
+
 def git(*args, cwd=None):
-    return subprocess.check_output(["git", *args], cwd=cwd, text=True, encoding="utf-8", errors="replace", stderr=subprocess.STDOUT).strip()
+    p = subprocess.run(["git", *args], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+    if p.returncode:
+        raise RuntimeError("git exit %s: %s" % (p.returncode, p.stderr.decode("utf-8", "replace").strip()))
+    return p.stdout
+
 for item in entries:
     result = dict(item, status="failed", gpu_verified=False, license_verified=False)
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             path = pathlib.Path(td) / "source"
             url = "https://github.com/" + item["repo"] + ".git"
-            args = ["clone", "--depth", "1"]
+            args = ["clone", "--no-checkout", "--depth", "1"]
             if item["ref"] != "HEAD":
                 args += ["--branch", item["ref"]]
             git(*args, url, str(path))
-            result["commit"] = git("rev-parse", "HEAD", cwd=path)
-            result["source_url"] = "https://github.com/" + item["repo"] + "/tree/" + result["commit"]
-            manifest = []
-            for rel in git("ls-files", cwd=path).splitlines():
-                file = path / rel
-                if file.is_file() and not file.is_symlink():
-                    manifest.append({"path": rel, "sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "bytes": file.stat().st_size})
-            key = item["repo"].replace("/", "__")
-            folder = reports / key
+            commit = git("rev-parse", "HEAD", cwd=path).decode().strip()
+            result["commit"] = commit
+            result["source_url"] = "https://github.com/" + item["repo"] + "/tree/" + commit
+            folder = reports / item["repo"].replace("/", "__")
             folder.mkdir(exist_ok=True)
+            manifest, evidence, submodules = [], [], []
+            tree = git("ls-tree", "-r", "-z", commit, cwd=path)
+            with subprocess.Popen(["git", "cat-file", "--batch"], cwd=path, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+                for entry in tree.split(b"\0"):
+                    if not entry:
+                        continue
+                    metadata, name = entry.split(b"\t", 1)
+                    mode, kind, oid = metadata.decode().split()
+                    rel = name.decode("utf-8", "surrogateescape")
+                    if kind != "blob":
+                        submodules.append({"path": rel, "mode": mode, "object": oid})
+                        continue
+                    proc.stdin.write(oid.encode() + b"\n")
+                    proc.stdin.flush()
+                    header = proc.stdout.readline().decode().split()
+                    if len(header) != 3 or header[0] != oid or header[1] != "blob":
+                        raise RuntimeError("Unexpected Git blob header: " + str(header))
+                    size = int(header[2])
+                    data = proc.stdout.read(size)
+                    if len(data) != size or proc.stdout.read(1) != b"\n":
+                        raise RuntimeError("Incomplete blob: " + rel)
+                    manifest.append({"path": rel, "mode": mode, "git_blob": oid, "sha256": hashlib.sha256(data).hexdigest(), "bytes": size})
+                    basename = rel.rsplit("/", 1)[-1].lower()
+                    if "/" not in rel and (basename.startswith(("readme", "license", "copying", "requirements", "environment")) or basename in ("pyproject.toml", "setup.py", ".gitmodules")):
+                        (folder / rel).write_bytes(data)
+                        evidence.append(rel)
+                proc.stdin.close()
+                if proc.wait(timeout=30):
+                    raise RuntimeError("git cat-file failed")
             (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-            result["tracked_files_hashed"] = len(manifest)
-            evidence = []
-            for f in path.iterdir():
-                if f.is_file() and (f.name.lower().startswith(("readme", "license", "copying", "requirements", "environment")) or f.name in ("pyproject.toml", "setup.py")):
-                    (folder / f.name).write_bytes(f.read_bytes())
-                    evidence.append(f.name)
-            result["evidence_files"] = evidence
-            result["status"] = "collected"
+            result.update(tracked_files_hashed=len(manifest), evidence_files=evidence, submodules=submodules, hash_basis="original_git_blob", status="collected")
     except Exception as exc:
         result["error"] = str(exc)
     results.append(result)
+    print(json.dumps(result, ensure_ascii=True), flush=True)
     (reports / "summary.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
 if any(r["status"] != "collected" for r in results):
     raise SystemExit("Upstream evidence collection incomplete")
-print("Source evidence collected; no AI inference, training, or redistribution rights verified.")
+print("Git blob hashes collected. Git LFS payloads, submodule contents, GPU and redistribution rights are not verified.")

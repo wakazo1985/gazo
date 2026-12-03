@@ -1,0 +1,27 @@
+name: Stage 01 official source audit
+on:
+  push:
+    paths:
+      - '.github/workflows/upstream-audit.yml'
+      - 'ci/audit_upstream.py'
+      - 'ci/upstream.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Collect original source evidence
+        run: python ci/audit_upstream.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage01-source-evidence
+          path: reports/
+          if-no-files-found: error

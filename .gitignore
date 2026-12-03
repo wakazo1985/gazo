@@ -1,0 +1,12 @@
+projects/
+models/
+runtime/
+build/
+dist/
+__pycache__/
+*.pyc
+*.log
+*.safetensors
+*.pth
+*.onnx
+*.ckpt

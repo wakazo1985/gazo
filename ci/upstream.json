@@ -1,0 +1,22 @@
+[
+  {
+    "repo": "huggingface/diffusers",
+    "ref": "v0.42.1"
+  },
+  {
+    "repo": "facebookresearch/sam-3d-body",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "facebookresearch/MHR",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "pengHTYX/PSHuman",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "xxlong0/Wonder3D",
+    "ref": "HEAD"
+  }
+]

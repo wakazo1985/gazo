@@ -24,3 +24,11 @@
 
 ## 全コード調査の追加
 commit f34f7991536251ed80b90961d9d09f0b48905091 にPython ASTによる全対象ソースのimport・定義・呼び出し一覧の収集を追加。静的索引であり、呼び出しの動的解決、演算の正しさ、ライセンス、実機動作は別途調査。CI結果は記録時点で未確認。
+
+## NVS-Adapter 追加コード確認（GitHub原本）
+- scripts/novel_view_sampling.py (blob dded124d41c4960c12bf73d8489bb105e77e08c2): カメラ角度をリストで受けるが、距離1.5固定、入力基準仰角0・方位0、出力256px既定。num_queryで割り切れる数を要求。
+- sgm/data/single_image.py (blob d7a779448bcf1f68a1d23f675fa38d7319544ef7): Objaverse用FOV 49.1度固定の内部行列を生成。入力画像は正方形にリサイズ。元写真のカメラ推定を行わない。
+- sgm/geometry.py (blob e18c1f3e63243d4ea80626f9ea7f82ad1e397c69): make_intrinsic_matrixは焦点距離と画角を使用し、get_raysは単一カメラ原点から画素別方向を算出する透視投影。make_view_matrixは固定up=[0,0,-1]を利用するため、上下極点ではforwardとupが平行となり外積が退化する（数学的判定。実機試験ではない）。
+- requirements.txt (blob 28168193de0d37774ba3e68e7af5b924dfd08bb1): triton==2.0.0、pytorch-lightning==2.0.1、transformers==4.19.1等。Windows/Blackwell互換性未証明。
+- LICENSE-CODE (blob 60fb86b757bdf96d327dd12012b2211ce1eb8d26): MIT。モデルは別ライセンス。
+判定更新：NVS-Adapterの公式推論経路は厳密な正投影6面に不適合。透視投影を正投影に変更する独自改造は行わない。ソースの確認先 https://github.com/kakaobrain/nvs-adapter

@@ -42,5 +42,17 @@
   {
     "repo": "Stability-AI/generative-models",
     "ref": "HEAD"
+  },
+  {
+    "repo": "TencentARC/PhotoMaker",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "GoGoDuck912/Self-Correction-Human-Parsing",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "akashsengupta1997/HuManiFlow",
+    "ref": "HEAD"
   }
 ]

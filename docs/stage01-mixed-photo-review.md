@@ -27,3 +27,24 @@ a2d895d1f653090ce4ab274b99955141bd5babb3 にPhotoMaker、SCHP、HuManiFlowを追
 ## 検証ケース
 権利・同意のある成人写真で以下をテストする：立位と座位の混在、顔アップと全身の混在、脚の見切れ、腕の遮蔽、表情の差、異なる服装、角度の差、顔だけ/身体だけ、写真1枚、追加写真による更新。検出不能な部位を正常値として学習しない。元画像と生成補完を区別。別に保留した写真で顔・体型・姿勢の分離と再現性を評価する。
 閾値・採用モデル・VRAM実測は未確定。指定6面図の生成器も未確定。工程01の全コード意味解析・依存関係・重みの同梱条件は未完了。工程02へ進めない。
+
+## 追加検査結果：run 47090372193
+https://github.com/wakazo1985/gazo/actions/runs/47090372193
+14/14原本取得、8101 Git blob SHA-256、5257 Python AST解析、エラー0。ログから集計。
+追加3原本: PhotoMaker 060b4fcb10b76a4554edf565d6106b7e36c968f0 (46 blob/17 Python), SCHP eb84c432cc697f494d99662a05f2335eb2f26095 (545/263), HuManiFlow e86f0378af36ff526fd6e9ad9a9aab85ef520f72 (86/70)。
+
+## 人物学習経路の再確認
+Diffusers v0.42.1 原本 commit 2a1433913c7044f34fa4767dd84b28bba0bb0ecf、examples/dreambooth/train_dreambooth_lora_sdxl.py (blob c5edb193ac57f947d16797e43841738450283395)。
+- 772–797行: dataset と caption_column 経由では画像別captionを読み込む。instance_data_dir直読みでは個別captionなし。
+- 813–827行: CenterCrop/RandomCrop、任意random_flip。見切れや左右非対称の固有特徴を扱う際は学習素材の欠落と左右反転に注意。標準前処理で可視部位の保持は保証されない。
+- 871–879行: 個別画像・元サイズ・crop座標・captionを取得。
+- 1166–1204行: 混合精度、xformersオプション、gradient checkpointing。VRAM低減候補だがRTX5070Ti実測未確認。
+- この実装は人物同一性の追加学習候補。衣服・姿勢・表情の厳密分離や欠損マスク学習の保証は確認できない。独自学習損失は追加しない。
+https://github.com/huggingface/diffusers/blob/2a1433913c7044f34fa4767dd84b28bba0bb0ecf/examples/dreambooth/train_dreambooth_lora_sdxl.py
+
+## Visual Persona（CVPR2025）比較
+https://github.com/cvlab-kaist/Visual-Persona
+inference_controlnet.py (blob d68da7f4d5578e992cbbcb18f2d0400e386963f5) 138–141行でSDXL ControlNet、222行で入力一覧、249–252行でポーズ参照、281–294行で人物画像と部位別マスクを読み込み。公式READMEでは顔・胴体・脚・靴・全身の特徴を活用し、SCHPを使用。複数画像を同一人物の共有特徴として学習する経路は今回確認できない。requirements.txt (blob 937501d98151539405d0f58ba93a128812c8719b) はtorch 2.2.2 / diffusers 0.32.2を指定。公式チェックポイントの公開リンクはあるが、コード・重みの再配布許諾と現GPU環境は未確認。従って採用不可ではなく保留。アプリへ組み込まない。
+
+## 判定
+人物学習の主候補をDiffusersの公開追加学習、前処理候補をDWPose/MediaPipe/SCHPに絞る（正式採用ではない）。PhotoMakerは顔の参照条件付けの比較候補。HuManiFlowはSMPL依存、Visual Personaは再配布許諾未確認のため保留。元写真の観測情報と生成した推定情報を混同せず、人物の衣服の下の形状を事実として出力しない。正投影6面生成器、複数写真統合の検証、全候補の依存・配布条件が未確定。工程01全体は未完了。

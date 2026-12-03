@@ -18,5 +18,13 @@
   {
     "repo": "xxlong0/Wonder3D",
     "ref": "HEAD"
+  },
+  {
+    "repo": "facebookresearch/pippo",
+    "ref": "HEAD"
+  },
+  {
+    "repo": "Boese0601/MagicDance",
+    "ref": "HEAD"
   }
 ]

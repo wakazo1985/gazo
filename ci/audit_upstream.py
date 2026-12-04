@@ -33,7 +33,7 @@ for item in entries:
             result["source_url"] = "https://github.com/" + item["repo"] + "/tree/" + commit
             folder = reports / item["repo"].replace("/", "__")
             folder.mkdir(exist_ok=True)
-            manifest, evidence, submodules = [], [], []
+            manifest, evidence, submodules, lfs_pointers = [], [], [], []
             python_inventory = []
             tree = git("ls-tree", "-r", "-z", commit, cwd=path)
             with subprocess.Popen(["git", "cat-file", "--batch"], cwd=path, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
@@ -56,6 +56,8 @@ for item in entries:
                     if len(data) != size or proc.stdout.read(1) != b"\n":
                         raise RuntimeError("Incomplete blob: " + rel)
                     manifest.append({"path": rel, "mode": mode, "git_blob": oid, "sha256": hashlib.sha256(data).hexdigest(), "bytes": size})
+                    if data.startswith(b"version https://git-lfs.github.com/spec/v1\n"):
+                        lfs_pointers.append({"path": rel, "pointer": data.decode("utf-8", "replace")})
                     if rel.endswith(".py") and mode != "120000":
                         row = {"path": rel}
                         try:
@@ -76,6 +78,8 @@ for item in entries:
                     raise RuntimeError("git cat-file failed")
             (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
             (folder / "python-inventory.json").write_text(json.dumps(python_inventory, indent=2), encoding="utf-8")
+            (folder / "lfs-pointers.json").write_text(json.dumps(lfs_pointers, indent=2), encoding="utf-8")
+            result["lfs_pointer_count"] = len(lfs_pointers)
             result["python_files"] = len(python_inventory)
             result["python_parse_errors"] = sum(row["status"] != "parsed" for row in python_inventory)
             result.update(tracked_files_hashed=len(manifest), evidence_files=evidence, submodules=submodules, hash_basis="original_git_blob", status="collected")
@@ -86,4 +90,6 @@ for item in entries:
     (reports / "summary.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
 if any(r["status"] != "collected" for r in results):
     raise SystemExit("Upstream evidence collection incomplete")
+if any(r.get("python_parse_errors", 0) for r in results):
+    raise SystemExit("Python syntax inventory incomplete: parse errors recorded in reports")
 print("Git blob hashes collected. Git LFS payloads, submodule contents, GPU and redistribution rights are not verified.")

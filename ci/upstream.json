@@ -62,5 +62,9 @@
   {
     "repo": "huanngzh/Parts2Whole",
     "ref": "HEAD"
+  },
+  {
+    "repo": "kohya-ss/sd-scripts",
+    "ref": "HEAD"
   }
 ]
